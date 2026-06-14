@@ -1,0 +1,10 @@
+# Invalid INCAR fixture for the agent-json capability (#36).
+#
+# ISPIN=2 selects a spin-polarized calculation that requires an initial
+# set of magnetic moments via MAGMOM
+# (https://www.vasp.at/wiki/index.php/MAGMOM). Omitting MAGMOM must
+# surface the registered rule ``vasp.spin.missing_magmom`` at warning
+# severity, so ``vasp-lsp-check --json`` returns a diagnostic whose
+# ``id``/``severity``/``range``/``message`` fields an external agent can
+# consume without parsing prose.
+ISPIN = 2

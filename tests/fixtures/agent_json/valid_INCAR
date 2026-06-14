@@ -1,0 +1,18 @@
+# Valid INCAR fixture for the agent-json capability (#36).
+#
+# Every tag below is part of the upstream VASP INCAR schema
+# (https://www.vasp.at/wiki/index.php/INCAR). ISPIN=2 is paired with
+# MAGMOM (https://www.vasp.at/wiki/index.php/MAGMOM) and ISMEAR=0 is
+# paired with an explicit SIGMA width, so this file must NOT emit any
+# registered VASP-LSP rule. It is the non-triggering counterpart to
+# ``invalid_INCAR`` and proves ``vasp-lsp-check --json`` returns a clean
+# ``ok: true`` payload with an empty diagnostics list.
+SYSTEM = agent-json-valid-fixture
+ENCUT = 520
+ISPIN = 2
+MAGMOM = 2*1.0
+ISMEAR = 0
+SIGMA = 0.05
+EDIFF = 1E-6
+ALGO = Normal
+NSW = 100

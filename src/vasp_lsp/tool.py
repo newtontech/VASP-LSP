@@ -263,14 +263,56 @@ def check_main(argv: list[str] | None = None) -> int:
     return 1 if args.fail_on_blocking and not payload["ok"] else 0
 
 
+def explain_rule(rule_id: str) -> dict[str, Any]:
+    """Build the PLAN24-style JSON payload explaining a single rule by code.
+
+    Mirrors ``vasp-lsp-tool rules <rule_id>`` so agents have a single
+    discoverable ``vasp-lsp-explain <rule>`` entrypoint for rule metadata.
+    Unknown rule ids return a stable ``found: false`` payload (still valid
+    JSON) instead of raising, so consumers can branch without try/except.
+    """
+    payload = rules_payload(rule_id)
+    # Keep the explain operation label stable for agent consumers.
+    payload["operation"] = "explain"
+    return payload
+
+
 def explain_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vasp-lsp-explain")
-    parser.add_argument("logs", nargs="+", type=Path)
+    parser.add_argument(
+        "targets",
+        nargs="+",
+        help=(
+            "Either one rule_id (e.g. vasp.incar.invalid_tag) to explain, "
+            "or one or more runtime log paths to parse."
+        ),
+    )
+    parser.add_argument(
+        "--rule",
+        action="store_true",
+        help=(
+            "Treat the target as a rule_id and return rule metadata as JSON "
+            "(use when the target is not an existing file)."
+        ),
+    )
     parser.add_argument("--format", choices=["json"], default="json")
     parser.add_argument("--workdir", type=Path)
     parser.add_argument("--fail-on-blocking", action="store_true")
     args = parser.parse_args(argv)
-    payload = explain_logs(args.logs, args.workdir)
+
+    # A single non-existent target with --rule, or a single target that is not
+    # a path on disk, is interpreted as a rule_id explain. This keeps the
+    # existing log-file mode the default for real files while giving agents a
+    # natural ``vasp-lsp-explain <rule>`` invocation.
+    rule_mode = args.rule or (len(args.targets) == 1 and not Path(args.targets[0]).exists())
+    if rule_mode:
+        payload = explain_rule(args.targets[0])
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        # ``found: false`` for an unknown rule is not a blocking failure; it is
+        # a successful "we checked, no such rule" answer for an agent.
+        return 0
+
+    payload = explain_logs([Path(target) for target in args.targets], args.workdir)
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 1 if args.fail_on_blocking and not payload["ok"] else 0
 

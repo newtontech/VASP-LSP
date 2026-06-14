@@ -1,0 +1,8 @@
+# Runtime log fixture for the agent-json capability (#36).
+#
+# A single line matching the ``vasp.runtime.edddav_zhegv`` runtime error
+# pattern. ``vasp-lsp-explain <this log> --json`` must return that rule's
+# diagnostic with stable ``id``/``severity``/``source_file``/
+# ``related_files``/``suggested_actions`` fields, proving the explain CLI
+# emits machine-readable JSON an agent can branch on.
+Error EDDDAV: Call to ZHEGV failed. Returncode = 5

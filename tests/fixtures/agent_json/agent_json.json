@@ -1,0 +1,59 @@
+{
+  "capability": "agent-json",
+  "software": "vasp",
+  "schema_version": "vasp-lsp.plan24.v1",
+  "diagnostic_engine": "1.0",
+  "fixtures": {
+    "valid_incar": "tests/fixtures/agent_json/valid_INCAR",
+    "invalid_incar": "tests/fixtures/agent_json/invalid_INCAR",
+    "runtime_log": "tests/fixtures/agent_json/runtime_edddav.log"
+  },
+  "check_valid": {
+    "ok": true,
+    "summary_count": 0,
+    "diagnostics": []
+  },
+  "check_invalid": {
+    "ok": true,
+    "triggered_rule_id": "vasp.spin.missing_magmom",
+    "severity": "warning",
+    "blocking": false,
+    "category": "semantic consistency",
+    "source": "vasp-lsp",
+    "range": {
+      "start": {"line": 9, "character": 0},
+      "end": {"line": 9, "character": 9}
+    },
+    "message_contains": "MAGMOM",
+    "fix_hint_contains": "MAGMOM"
+  },
+  "explain_log": {
+    "ok": false,
+    "triggered_rule_id": "vasp.runtime.edddav_zhegv",
+    "severity": "error",
+    "source": "vasp-lsp-runtime",
+    "related_files_include": ["INCAR", "CHGCAR"],
+    "suggested_action_contains": "ALGO"
+  },
+  "explain_rule": {
+    "operation": "explain",
+    "rule_id": "vasp.spin.missing_magmom",
+    "found": true,
+    "severity": "warning",
+    "source": "official"
+  },
+  "rules_export": {
+    "operation": "rules",
+    "rule_count": 8,
+    "registered_rule_ids": [
+      "vasp.encut.below_enmax",
+      "vasp.incar.invalid_tag",
+      "vasp.incar.invalid_value",
+      "vasp.parallel.kpar_incompatible",
+      "vasp.parallel.ncore_npar_conflict",
+      "vasp.restart.file_mismatch",
+      "vasp.smearing.ismear_sigma_mismatch",
+      "vasp.spin.missing_magmom"
+    ]
+  }
+}
