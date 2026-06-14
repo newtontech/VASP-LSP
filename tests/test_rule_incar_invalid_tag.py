@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, Dict
 
 from vasp_lsp.features.diagnostics import DiagnosticsProvider
 from vasp_lsp.rich_diagnostics import diagnostic_to_dict
@@ -24,8 +25,10 @@ GOLDEN_PATH = Path(__file__).parent / "fixtures" / "rules" / "invalid_incar_tag.
 RULE_ID = "vasp.incar.invalid_tag"
 
 
-def _load_golden() -> dict:
-    return json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+def _load_golden() -> Dict[str, Any]:
+    loaded = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict), f"golden must be a JSON object, got {type(loaded)!r}"
+    return loaded
 
 
 def _check_fixture(fixture_path: Path) -> list[dict]:
