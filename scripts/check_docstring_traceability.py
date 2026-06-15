@@ -301,9 +301,7 @@ def validate_strict(report: Dict[str, Any]) -> List[str]:
     errors: List[str] = []
 
     if report.get("schemaVersion") != SCHEMA_VERSION:
-        errors.append(
-            f"schemaVersion must be {SCHEMA_VERSION}, got {report.get('schemaVersion')}"
-        )
+        errors.append(f"schemaVersion must be {SCHEMA_VERSION}, got {report.get('schemaVersion')}")
 
     required_fields = [
         "schemaVersion",
