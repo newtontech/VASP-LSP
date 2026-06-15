@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 from vasp_lsp.features.diagnostics import DiagnosticsProvider
 from vasp_lsp.rich_diagnostics import diagnostic_to_dict
@@ -27,7 +28,7 @@ ENVELOPE_FIELDS = (
 )
 
 
-def _run_check(target: str) -> dict:
+def _run_check(target: str) -> dict[str, Any]:
     result = subprocess.run(
         [sys.executable, "-m", "vasp_lsp.tool", "check", target, "--format", "json"],
         capture_output=True,
@@ -36,7 +37,7 @@ def _run_check(target: str) -> dict:
         cwd=str(REPO_ROOT),
     )
     assert result.returncode in (0, 1), result.stderr
-    return json.loads(result.stdout)
+    return cast(dict[str, Any], json.loads(result.stdout))
 
 
 def test_valid_fixture_is_clean_under_agent_check() -> None:

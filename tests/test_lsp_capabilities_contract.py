@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 from vasp_lsp.rules import RULES_MANIFEST, export_manifest
 
@@ -13,8 +14,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CAPABILITIES_PATH = REPO_ROOT / "lsp-capabilities.json"
 
 
-def _load_capabilities() -> dict:
-    return json.loads(CAPABILITIES_PATH.read_text(encoding="utf-8"))
+def _load_capabilities() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(CAPABILITIES_PATH.read_text(encoding="utf-8")))
 
 
 def test_lsp_capabilities_manifest_exists_and_matches_tooling() -> None:
