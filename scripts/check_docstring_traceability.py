@@ -15,11 +15,9 @@ import ast
 import hashlib
 import json
 import re
-import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REPORT_PATH = REPO_ROOT / "reports" / "docstring-wiki-raw-traceability.json"
@@ -79,18 +77,28 @@ _WIKI_RAW_SUPPORT: Dict[str, List[str]] = {
 }
 
 
-def _git_head() -> str:
+def _raw_manifest_data() -> Dict[str, Any]:
+    raw_manifest = REPO_ROOT / "raw" / "assets" / "asset-manifest.json"
+    if not raw_manifest.exists():
+        return {}
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            cwd=str(REPO_ROOT),
-            check=False,
-        )
-        return result.stdout.strip() if result.returncode == 0 else "unknown"
-    except Exception:
-        return "unknown"
+        data = json.loads(raw_manifest.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _manifest_generated_at() -> str:
+    generated_at = _raw_manifest_data().get("generated_at")
+    return generated_at if isinstance(generated_at, str) else "1970-01-01T00:00:00Z"
+
+
+def _manifest_asset_url(raw_path: str) -> str:
+    for asset in _raw_manifest_data().get("assets", []):
+        if isinstance(asset, dict) and asset.get("path") == raw_path:
+            url = asset.get("url")
+            return url if isinstance(url, str) and url else f"repo:{raw_path}"
+    return f"repo:{raw_path}"
 
 
 def _discover_wiki_pages() -> Dict[str, str]:
@@ -110,7 +118,10 @@ def _discover_raw_assets() -> List[Dict[str, str]]:
         return assets
     for asset_file in sorted(RAW_DIR.rglob("*")):
         if asset_file.is_file():
-            rel = asset_file.relative_to(REPO_ROOT).as_posix()
+            rel_path = asset_file.relative_to(REPO_ROOT)
+            if any(part.startswith(".") or part == "__pycache__" for part in rel_path.parts):
+                continue
+            rel = rel_path.as_posix()
             sha = hashlib.sha256(asset_file.read_bytes()).hexdigest()
             assets.append({"path": rel, "sha256": sha})
     return assets
@@ -138,19 +149,15 @@ def _extract_module_docstrings(wiki_pages: Dict[str, str]) -> List[Dict[str, Any
             if any(kw in doc_lower for kw in keywords):
                 if page_path not in wiki_refs:
                     wiki_refs.append(page_path)
-        # Raw source references from docstring text
-        raw_refs = _extract_raw_refs(module_doc)
-        # Upstream URLs
-        urls = _extract_urls(module_doc)
-        entries.append(
-            {
-                "sourceFile": rel,
-                "docstring": module_doc.split("\n")[0].strip(),
-                "wikiPages": sorted(wiki_refs),
-                "rawSources": sorted(raw_refs),
-                "sourceUrls": sorted(urls),
-            }
-        )
+        for wiki_path in sorted(wiki_refs):
+            entries.append(
+                {
+                    "path": rel,
+                    "symbol": Path(rel).stem,
+                    "wikiPath": wiki_path,
+                    "docstring": module_doc.split("\n")[0].strip(),
+                }
+            )
     return entries
 
 
@@ -201,13 +208,14 @@ def _build_wiki_sources(wiki_pages: Dict[str, str]) -> List[Dict[str, Any]]:
             for ref in _WIKI_RAW_SUPPORT[path]:
                 if ref not in raw_refs:
                     raw_refs.append(ref)
-        sources.append(
-            {
-                "pageName": name,
-                "path": path,
-                "rawSources": sorted(raw_refs),
-            }
-        )
+        for raw_ref in sorted(raw_refs):
+            sources.append(
+                {
+                    "wikiPath": path,
+                    "rawPath": raw_ref,
+                    "sourceUrl": _manifest_asset_url(raw_ref),
+                }
+            )
     return sources
 
 
@@ -219,6 +227,7 @@ def _build_rule_ids() -> List[Dict[str, Any]]:
             {
                 "dottedId": rule_id,
                 "code": code,
+                "sourcePath": "src/vasp_lsp/rules.py",
                 "fileRole": file_role,
                 "category": category,
             }
@@ -226,12 +235,16 @@ def _build_rule_ids() -> List[Dict[str, Any]]:
     return ids
 
 
-def _build_source_urls(docstrings: List[Dict[str, Any]]) -> List[str]:
-    urls: Set[str] = set()
-    for entry in docstrings:
-        for url in entry.get("sourceUrls", []):
-            urls.add(url)
-    return sorted(urls)
+def _build_source_urls() -> List[Dict[str, str]]:
+    urls: Dict[str, str] = {}
+    for asset in _raw_manifest_data().get("assets", []):
+        if not isinstance(asset, dict):
+            continue
+        raw_path = asset.get("path")
+        if not isinstance(raw_path, str):
+            continue
+        urls[raw_path] = _manifest_asset_url(raw_path)
+    return [{"rawPath": raw_path, "url": url} for raw_path, url in sorted(urls.items())]
 
 
 def generate_report() -> Dict[str, Any]:
@@ -240,21 +253,19 @@ def generate_report() -> Dict[str, Any]:
     docstrings = _extract_module_docstrings(wiki_pages)
     wiki_sources = _build_wiki_sources(wiki_pages)
     rule_ids = _build_rule_ids()
-    source_urls = _build_source_urls(docstrings)
+    source_urls = _build_source_urls()
 
     docstrings_total = len(docstrings)
-    docstrings_linked = sum(1 for d in docstrings if d["wikiPages"] or d["rawSources"])
+    docstrings_linked = sum(1 for d in docstrings if d.get("wikiPath"))
 
     broken_wiki = 0
     for d in docstrings:
-        for wp in d.get("wikiPages", []):
-            if not (REPO_ROOT / wp).exists():
-                broken_wiki += 1
+        wp = d.get("wikiPath")
+        if isinstance(wp, str) and not (REPO_ROOT / wp).exists():
+            broken_wiki += 1
 
-    wiki_without_raw = 0
-    for ws in wiki_sources:
-        if not ws.get("rawSources"):
-            wiki_without_raw += 1
+    linked_wiki_pages = {ws["wikiPath"] for ws in wiki_sources}
+    wiki_without_raw = sum(1 for path in wiki_pages.values() if path not in linked_wiki_pages)
 
     raw_manifest = REPO_ROOT / "raw" / "assets" / "asset-manifest.json"
     raw_manifest_failures = 0
@@ -273,8 +284,7 @@ def generate_report() -> Dict[str, Any]:
         "serverId": SERVER_ID,
         "repository": "newtontech/VASP-LSP",
         "languageId": LANGUAGE_ID,
-        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "gitHead": _git_head(),
+        "generatedAt": _manifest_generated_at(),
         "summary": {
             "docstringsTotal": docstrings_total,
             "docstringsLinked": docstrings_linked,
@@ -291,6 +301,7 @@ def generate_report() -> Dict[str, Any]:
         "sourceUrls": source_urls,
         "rawManifest": {
             "path": "raw/assets/asset-manifest.json",
+            "ok": raw_manifest_failures == 0,
             "assetCount": len(raw_assets),
         },
     }
@@ -327,11 +338,16 @@ def validate_strict(report: Dict[str, Any]) -> List[str]:
 
     all_paths: List[str] = []
     for d in report.get("docstrings", []):
-        all_paths.append(d.get("sourceFile", ""))
-        all_paths.extend(d.get("wikiPages", []))
-        all_paths.extend(d.get("rawSources", []))
+        all_paths.append(d.get("path", ""))
+        all_paths.append(d.get("wikiPath", ""))
     for ws in report.get("wikiSources", []):
-        all_paths.append(ws.get("path", ""))
+        all_paths.append(ws.get("wikiPath", ""))
+        all_paths.append(ws.get("rawPath", ""))
+    for source in report.get("sourceUrls", []):
+        all_paths.append(source.get("rawPath", ""))
+    raw_manifest = report.get("rawManifest", {})
+    if isinstance(raw_manifest, dict):
+        all_paths.append(raw_manifest.get("path", ""))
     for p in all_paths:
         if p.startswith("/"):
             errors.append(f"absolute path found: {p}")

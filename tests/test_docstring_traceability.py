@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -21,14 +22,14 @@ SCHEMA_VERSION = "openqc.lsp.traceability.v1"
 
 
 @pytest.fixture(scope="module")
-def report() -> dict:
+def report() -> dict[str, Any]:
     """Regenerate the report once per test module."""
     subprocess.run(
         [sys.executable, str(SCRIPT_PATH)],
         check=True,
         cwd=str(REPO_ROOT),
     )
-    return json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], json.loads(REPORT_PATH.read_text(encoding="utf-8")))
 
 
 def test_report_schema_version(report: dict) -> None:
@@ -69,11 +70,6 @@ def test_report_has_generated_at(report: dict) -> None:
     assert "T" in report["generatedAt"] or re.match(r"\d{4}-", report["generatedAt"])
 
 
-def test_report_has_git_head(report: dict) -> None:
-    assert "gitHead" in report
-    assert len(report["gitHead"]) >= 7
-
-
 def test_summary_docstrings_linked_equals_total(report: dict) -> None:
     summary = report["summary"]
     assert summary["docstringsLinked"] == summary["docstringsTotal"], (
@@ -101,17 +97,19 @@ def test_summary_zero_raw_manifest_failures(report: dict) -> None:
 def test_all_paths_repo_relative(report: dict) -> None:
     absolute_paths = []
     for d in report.get("docstrings", []):
-        if d.get("sourceFile", "").startswith("/"):
-            absolute_paths.append(d["sourceFile"])
-        for wp in d.get("wikiPages", []):
-            if wp.startswith("/"):
-                absolute_paths.append(wp)
-        for rs in d.get("rawSources", []):
-            if rs.startswith("/"):
-                absolute_paths.append(rs)
+        for field in ("path", "wikiPath"):
+            if d.get(field, "").startswith("/"):
+                absolute_paths.append(d[field])
     for ws in report.get("wikiSources", []):
-        if ws.get("path", "").startswith("/"):
-            absolute_paths.append(ws["path"])
+        for field in ("wikiPath", "rawPath"):
+            if ws.get(field, "").startswith("/"):
+                absolute_paths.append(ws[field])
+    for source in report.get("sourceUrls", []):
+        if source.get("rawPath", "").startswith("/"):
+            absolute_paths.append(source["rawPath"])
+    raw_manifest = report["rawManifest"]
+    if raw_manifest.get("path", "").startswith("/"):
+        absolute_paths.append(raw_manifest["path"])
     assert not absolute_paths, f"absolute paths found: {absolute_paths}"
 
 
@@ -128,6 +126,7 @@ def test_rule_ids_have_required_fields(report: dict) -> None:
     for rule in report["ruleIds"]:
         assert "dottedId" in rule
         assert "code" in rule
+        assert "sourcePath" in rule
         assert "fileRole" in rule
         assert "category" in rule
 
@@ -139,14 +138,11 @@ def test_docstrings_list(report: dict) -> None:
 
 def test_docstrings_entry_shape(report: dict) -> None:
     for entry in report["docstrings"]:
-        assert "sourceFile" in entry
+        assert "path" in entry
+        assert "symbol" in entry
+        assert "wikiPath" in entry
         assert "docstring" in entry
-        assert "wikiPages" in entry
-        assert "rawSources" in entry
-        assert "sourceUrls" in entry
-        assert isinstance(entry["wikiPages"], list)
-        assert isinstance(entry["rawSources"], list)
-        assert isinstance(entry["sourceUrls"], list)
+        assert entry["wikiPath"].startswith("wiki/")
 
 
 def test_wiki_sources_list(report: dict) -> None:
@@ -156,13 +152,18 @@ def test_wiki_sources_list(report: dict) -> None:
 
 def test_wiki_sources_have_raw_sources(report: dict) -> None:
     for ws in report["wikiSources"]:
-        assert "rawSources" in ws
-        assert len(ws["rawSources"]) > 0, f"wiki page {ws['pageName']} has no raw sources"
+        assert "wikiPath" in ws
+        assert "rawPath" in ws
+        assert "sourceUrl" in ws
+        assert ws["wikiPath"].startswith("wiki/")
+        assert ws["rawPath"].startswith("raw/")
+        assert ws["sourceUrl"]
 
 
 def test_raw_manifest(report: dict) -> None:
     rm = report["rawManifest"]
     assert "path" in rm
+    assert rm["ok"] is True
     assert "assetCount" in rm
     assert rm["assetCount"] > 0
 
@@ -178,15 +179,11 @@ def test_strict_validation_passes(report: dict) -> None:
 
 
 def test_report_deterministic(report: dict) -> None:
-    """Running the generator twice should produce identical content (except generatedAt)."""
+    """Running the generator twice should produce identical content."""
     subprocess.run(
         [sys.executable, str(SCRIPT_PATH)],
         check=True,
         cwd=str(REPO_ROOT),
     )
     report2 = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
-    # Everything except generatedAt should match
-    for key in report:
-        if key == "generatedAt":
-            continue
-        assert report[key] == report2[key], f"non-deterministic field: {key}"
+    assert report == report2
