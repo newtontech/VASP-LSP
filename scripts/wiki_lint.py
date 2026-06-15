@@ -78,7 +78,11 @@ def lint(root: Path) -> list[str]:
     if yaml_path.exists():
         from vasp_lsp.rules import export_manifest
 
-        lines = [line for line in yaml_path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
+        lines = [
+            line
+            for line in yaml_path.read_text(encoding="utf-8").splitlines()
+            if not line.lstrip().startswith("#")
+        ]
         on_disk = json.loads("\n".join(lines).strip())
         if on_disk != export_manifest():
             errors.append("rules/diagnostics.yaml out of sync with src/vasp_lsp/rules.py")

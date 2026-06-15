@@ -62,7 +62,9 @@ def test_blocking_invalid_fixture_envelope() -> None:
 def test_warning_fixture_envelope() -> None:
     path = REPO_ROOT / "tests/fixtures/invalid/warning_missing_magmom.INCAR"
     payload = _run_check(str(path))
-    warnings = [item for item in payload["diagnostics"] if item["code"] == "vasp.spin.missing_magmom"]
+    warnings = [
+        item for item in payload["diagnostics"] if item["code"] == "vasp.spin.missing_magmom"
+    ]
     assert warnings
     assert warnings[0]["severity"] == "warning"
     assert warnings[0]["blocking"] is False
@@ -77,7 +79,9 @@ def test_log_fixture_runtime_diagnostic_envelope() -> None:
         diagnostic_to_dict(d, software="vasp", path=str(path), file_type="VASP_LOG")
         for d in diagnostics
     ]
-    matching = [item for item in serialized if item["code"] == "vasp.log.electronic_minimization_failed"]
+    matching = [
+        item for item in serialized if item["code"] == "vasp.log.electronic_minimization_failed"
+    ]
     assert matching
     assert matching[0]["blocking"] is True
     for field in ENVELOPE_FIELDS:
@@ -87,7 +91,12 @@ def test_log_fixture_runtime_diagnostic_envelope() -> None:
 def test_explain_main_accepts_log_fixture() -> None:
     path = REPO_ROOT / "tests/fixtures/logs/electronic_minimization_failed.out"
     result = subprocess.run(
-        [sys.executable, "-c", "from vasp_lsp.tool import explain_main; raise SystemExit(explain_main([%r, '--format', 'json']))" % str(path)],
+        [
+            sys.executable,
+            "-c",
+            "from vasp_lsp.tool import explain_main; raise SystemExit(explain_main([%r, '--format', 'json']))"
+            % str(path),
+        ],
         capture_output=True,
         text=True,
         check=False,

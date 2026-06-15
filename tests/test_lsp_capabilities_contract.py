@@ -54,8 +54,12 @@ def test_wiki_lint_script_passes() -> None:
 
 
 def test_asset_manifest_checksums_match_disk() -> None:
-    manifest = json.loads((REPO_ROOT / "raw/assets/asset-manifest.json").read_text(encoding="utf-8"))
-    upstream = next(a for a in manifest["assets"] if a["path"].endswith("upstream-vasp-reference.md"))
+    manifest = json.loads(
+        (REPO_ROOT / "raw/assets/asset-manifest.json").read_text(encoding="utf-8")
+    )
+    upstream = next(
+        a for a in manifest["assets"] if a["path"].endswith("upstream-vasp-reference.md")
+    )
     data = (REPO_ROOT / upstream["path"]).read_bytes()
     import hashlib
 
